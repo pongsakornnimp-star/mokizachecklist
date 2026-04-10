@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>สั่งของเข้าร้าน</title>
+    <!-- โหลด Tailwind CSS และ Icons -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        :root {
+            /* กำหนดตัวแปร CSS เพื่อให้เปลี่ยนสีได้ทั้งหน้าแบบไดนามิก */
+            --theme-base: #10b981;
+            --theme-light: #ecfdf5;
+            --theme-hover: #059669;
+        }
+
+        body {
+            font-family: 'Prompt', sans-serif;
+            background-color: #f1f5f9;
+            -webkit-tap-highlight-color: transparent;
+            /* เว้นที่ด้านล่างให้ลิสต์เลื่อนพ้นปุ่มเสมอ */
+            padding-bottom: 150px; 
+        }
+        
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* สไตล์สำหรับธีมที่เปลี่ยนสีตามร้านค้า */
+        .theme-bg { background-color: var(--theme-base); transition: background-color 0.3s ease; }
+        .theme-text { color: var(--theme-base); transition: color 0.3s ease; }
+        .theme-border { border-color: var(--theme-base); transition: border-color 0.3s ease; }
+        .theme-hover:hover { background-color: var(--theme-hover); }
+        .theme-active:active { background-color: var(--theme-hover); transform: scale(0.95); }
+
+        /* สไตล์แถบร้านค้า (Tabs) */
+        .store-tab {
+            transition: all 0.2s ease;
+            white-space: nowrap;
+            position: relative;
+        }
+        .store-tab.active {
+            background-color: white;
+            color: #0f172a;
+            font-weight: 700;
+            border-top: 4px solid var(--theme-base);
+            box-shadow: 0 -4px 6px -1px rgba(0, 0, 0, 0.05);
+            border-top-left-radius: 0.75rem;
+            border-top-right-radius: 0.75rem;
+            z-index: 10;
+        }
+        .store-tab.inactive {
+            background-color: #e2e8f0;
+            color: #64748b;
+            font-weight: 500;
+            border-bottom: 1px solid #cbd5e1;
+            border-top-left-radius: 0.75rem;
+            border-top-right-radius: 0.75rem;
+        }
+
+        /* รายการสินค้า */
+        .item-row { transition: all 0.2s ease; }
+        .item-row.selected { 
+            background-color: var(--theme-light); 
+            border-left: 4px solid var(--theme-base); 
+        }
+        .item-row.unselected { border-left: 4px solid transparent; }
+        
+        /* รองรับหน้าจอ iPhone ที่มีขีดด้านล่าง */
+        @supports (padding-bottom: env(safe-area-inset-bottom)) {
+            .pb-safe { padding-bottom: calc(0.75rem + env(safe-area-inset-bottom)); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header & Tabs -->
+    <header class="bg-white sticky top-0 z-30 shadow-sm">
+        <div id="top-bar" class="max-w-md mx-auto px-4 py-3 flex items-center justify-between theme-bg text-white">
+            <h1 class="text-xl font-bold flex items-center gap-2">
+                <i data-lucide="clipboard-list" class="w-6 h-6"></i> จดของส่งไลน์
+            </h1>
+            <div class="flex items-center gap-3">
+                <button onclick="confirmReset()" class="bg-white/20 hover:bg-white/30 p-2 rounded-full active:scale-95 transition-all" title="ล้างยอดเป็น 0">
+                    <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+                </button>
+                <button onclick="openManageStoresModal()" class="bg-white/20 hover:bg-white/30 p-2 rounded-full active:scale-95 transition-all" title="จัดการร้านค้า">
+                    <i data-lucide="settings" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </div>
+        
+        <div class="bg-slate-100 pt-2 px-2 flex overflow-x-auto no-scrollbar max-w-md mx-auto" id="tabs-container">
+            <!-- แท็บร้านค้าจะถูกสร้างที่นี่ -->
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-md mx-auto bg-transparent p-3 space-y-2 relative" id="item-list-container">
+        <!-- รายการจะถูก render ที่นี่ -->
+    </main>
+
+    <!-- Floating Action Button (+ เพิ่มของ) -->
+    <div class="fixed bottom-[130px] right-4 z-40 max-w-md mx-auto w-full pointer-events-none flex justify-end">
+        <button onclick="openAddModal()" class="theme-bg theme-hover text-white w-14 h-14 rounded-full flex justify-center items-center shadow-lg active:scale-90 transition-all pointer-events-auto border-2 border-white">
+            <i data-lucide="plus" class="w-7 h-7"></i>
+        </button>
+    </div>
+
+    <!-- Footer Area (ปุ่มคัดลอก/ดูสรุป) -->
+    <div class="fixed bottom-0 left-0 w-full bg-white border-t border-slate-200 p-3 shadow-[0_-10px_15px_-3px_rgba(0,0,0,0.08)] z-50 pb-safe">
+        <div class="max-w-md mx-auto">
+            <div class="flex gap-2 mb-2">
+                <button onclick="previewCurrentStore()" class="flex-1 bg-slate-50 hover:bg-slate-100 text-slate-700 py-2 rounded-lg font-semibold flex justify-center items-center gap-2 border border-slate-200 transition-colors text-sm">
+                    <i data-lucide="eye" class="w-4 h-4 text-slate-500"></i> ดูสรุปร้านนี้
+                </button>
+                <button onclick="previewAllStores()" class="flex-1 bg-slate-50 hover:bg-slate-100 text-slate-700 py-2 rounded-lg font-semibold flex justify-center items-center gap-2 border border-slate-200 transition-colors text-sm">
+                    <i data-lucide="list" class="w-4 h-4 text-slate-500"></i> ดูสรุปรวม
+                </button>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="copyCurrentStore()" class="theme-bg theme-hover text-white flex-[1.5] py-3 rounded-xl font-bold flex justify-center items-center gap-2 shadow-sm transition-all text-[15px] active:scale-95">
+                    <i data-lucide="copy" class="w-5 h-5"></i> ก๊อปร้าน <span id="btn-store-name" class="underline decoration-2 underline-offset-2">ร้านนี้</span>
+                </button>
+                <button onclick="copyAllStores()" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white py-3 rounded-xl font-bold flex justify-center items-center gap-2 shadow-sm transition-colors text-[15px] active:scale-95">
+                    <i data-lucide="copy-check" class="w-5 h-5"></i> ก๊อปทั้งหมด
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ---------------- MODALS (ป๊อปอัปต่างๆ) ---------------- -->
+
+    <!-- Modal ยืนยันการลบสินค้า -->
+    <div id="delete-confirm-modal" class="hidden fixed inset-0 bg-slate-900/60 z-[80] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-sm p-6 text-center shadow-2xl">
+            <div class="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-4 border-2 border-red-100">
+                <i data-lucide="trash-2" class="w-8 h-8 text-red-500"></i>
+            </div>
+            <h3 class="text-xl font-bold mb-2 text-slate-800">ลบรายการนี้ทิ้ง?</h3>
+            <p class="text-slate-500 mb-6 text-sm">คุณแน่ใจหรือไม่ว่าต้องการลบ <strong id="delete-item-name-preview" class="text-slate-700"></strong> ออกจากร้านนี้?</p>
+            <div class="flex gap-3">
+                <button onclick="closeDeleteConfirm()" class="flex-1 px-4 py-3 bg-slate-100 text-slate-700 rounded-xl font-bold active:bg-slate-200">ยกเลิก</button>
+                <button onclick="executeDelete()" class="flex-1 px-4 py-3 bg-red-500 text-white rounded-xl font-bold active:bg-red-600 shadow-sm">ลบทิ้ง</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal เพิ่มรายการใหม่ -->
+    <div id="add-modal" class="hidden fixed inset-0 bg-slate-900/60 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md overflow-hidden shadow-2xl flex flex-col max-h-[90vh] animate-[slideUp_0.3s_ease-out]">
+            <div class="bg-slate-50 p-4 border-b border-slate-200 flex justify-between items-center">
+                <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="plus-circle" class="w-6 h-6 theme-text"></i> เพิ่มของ
+                </h3>
+                <div class="theme-bg text-white text-xs px-3 py-1.5 rounded-full font-bold flex items-center gap-1 shadow-sm">
+                    <i data-lucide="store" class="w-3 h-3"></i> <span id="add-to-store-badge">ชื่อร้าน</span>
+                </div>
+            </div>
+
+            <div class="flex border-b border-slate-200">
+                <button id="tab-btn-single" onclick="switchAddTab('single')" class="flex-1 py-3 text-center border-b-[3px] theme-border theme-text font-bold bg-white transition-colors">
+                    พิมพ์ทีละอย่าง
+                </button>
+                <button id="tab-btn-bulk" onclick="switchAddTab('bulk')" class="flex-1 py-3 text-center border-b-[3px] border-transparent text-slate-500 font-semibold bg-slate-50 transition-colors">
+                    พิมพ์รวดเดียว
+                </button>
+            </div>
+            
+            <div class="p-5 overflow-y-auto no-scrollbar bg-white">
+                <div id="add-mode-single" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-2">ชื่อของ <span class="text-red-500">*</span></label>
+                        <input type="text" id="new-item-name" placeholder="เช่น กะหล่ำปลี, หมูสับ" class="w-full border border-slate-300 rounded-xl px-4 py-3 focus:outline-none focus:ring-1 focus:ring-slate-400 text-lg font-medium">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-2">หน่วยเรียก</label>
+                        <div class="flex gap-2">
+                            <select id="new-item-unit" class="w-full border border-slate-300 rounded-xl px-4 py-3 bg-white text-lg font-medium focus:outline-none">
+                            </select>
+                            <button onclick="promptNewUnit()" class="bg-slate-100 text-slate-700 px-4 rounded-xl font-bold border border-slate-300 active:bg-slate-200 whitespace-nowrap">
+                                + เพิ่มคำ
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="add-mode-bulk" class="hidden space-y-3">
+                    <p class="text-sm font-bold text-slate-600">พิมพ์บรรทัดละ 1 อย่าง รูปแบบ: <code class="bg-slate-100 text-slate-800 px-2 py-0.5 rounded border border-slate-200">ชื่อ,หน่วย</code></p>
+                    <textarea id="bulk-input" rows="5" class="w-full border border-slate-300 rounded-xl px-4 py-3 focus:outline-none text-base font-medium" placeholder="ผักขม,โล&#10;แตงกวา,ถุง"></textarea>
+                </div>
+
+                <div class="flex gap-3 mt-6 pt-4 border-t border-slate-100 pb-safe">
+                    <button onclick="closeAddModal()" class="flex-1 px-4 py-3.5 bg-slate-100 text-slate-700 rounded-xl font-bold active:bg-slate-200 text-lg">
+                        ยกเลิก
+                    </button>
+                    <button onclick="processAddItems()" class="flex-1 px-4 py-3.5 theme-bg theme-hover text-white rounded-xl font-bold active:scale-95 shadow-sm text-lg transition-all">
+                        บันทึก
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal จัดการร้านค้า -->
+    <div id="manage-stores-modal" class="hidden fixed inset-0 bg-slate-900/60 z-[70] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-sm p-5 shadow-2xl">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-100 pb-3">
+                <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="settings" class="text-slate-500"></i> จัดการร้านค้า
+                </h3>
+                <button onclick="closeManageStoresModal()" class="text-slate-400 p-1 bg-slate-50 rounded-full">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <div class="mb-5 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                <label class="block text-sm font-bold text-slate-700 mb-2">เพิ่มร้านใหม่</label>
+                <div class="space-y-3">
+                    <input type="text" id="new-store-name" placeholder="ชื่อร้าน..." class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 mb-1">เลือกสีธีมร้าน</label>
+                        <div class="flex gap-2 justify-between" id="color-picker"></div>
+                        <input type="hidden" id="new-store-color" value="purple">
+                    </div>
+                    <button onclick="addNewStore()" class="w-full bg-slate-800 text-white px-4 py-2.5 rounded-lg font-bold shadow-sm active:bg-slate-900 mt-2">
+                        + สร้างร้านใหม่
+                    </button>
+                </div>
+            </div>
+
+            <label class="block text-sm font-bold text-slate-700 mb-2">ร้านที่มีอยู่</label>
+            <div class="max-h-[30vh] overflow-y-auto no-scrollbar border border-slate-200 rounded-xl bg-slate-50 p-2">
+                <ul id="store-manage-list" class="space-y-1"></ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal ยืนยันการรีเซ็ต -->
+    <div id="reset-confirm-modal" class="hidden fixed inset-0 bg-slate-900/60 z-[80] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-sm p-6 text-center shadow-2xl">
+            <div class="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-4 border-2 border-red-100">
+                <i data-lucide="rotate-ccw" class="w-8 h-8 text-red-500"></i>
+            </div>
+            <h3 class="text-xl font-bold mb-2 text-slate-800">ล้างยอดเริ่มวันใหม่?</h3>
+            <p class="text-slate-500 mb-6 text-sm">ยอดของทุกร้านจะกลายเป็น <strong class="text-red-500">0</strong> ใช่หรือไม่?</p>
+            <div class="flex gap-3">
+                <button onclick="closeConfirmReset()" class="flex-1 px-4 py-3 bg-slate-100 text-slate-700 rounded-xl font-bold active:bg-slate-200">ยกเลิก</button>
+                <button onclick="executeReset()" class="flex-1 px-4 py-3 bg-red-500 text-white rounded-xl font-bold active:bg-red-600 shadow-sm">ล้างยอด 0</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal พรีวิวดูสรุป -->
+    <div id="preview-modal" class="hidden fixed inset-0 bg-slate-900/60 z-[80] flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-sm p-0 shadow-2xl flex flex-col max-h-[85vh]">
+            <div class="bg-slate-50 border-b border-slate-200 p-4 flex justify-between items-center rounded-t-2xl">
+                <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2" id="preview-title">
+                    <i data-lucide="file-text" class="text-slate-500 w-5 h-5"></i> สรุปรายการ
+                </h3>
+                <button onclick="closePreviewModal()" class="text-slate-400 p-1 bg-white rounded-full border border-slate-200">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-4 bg-white">
+                <pre id="preview-content-text" class="whitespace-pre-wrap font-sans text-[15px] leading-relaxed text-slate-800 font-medium bg-slate-50 p-4 rounded-xl border border-slate-200"></pre>
+            </div>
+            <div class="p-4 border-t border-slate-100 bg-slate-50 rounded-b-2xl">
+                <button onclick="copyFromPreview()" id="preview-copy-btn" class="w-full py-3.5 theme-bg theme-hover text-white rounded-xl font-bold active:scale-95 shadow-sm flex justify-center items-center gap-2 text-lg transition-all">
+                    <i data-lucide="copy" class="w-5 h-5"></i> คัดลอกข้อความ
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-20 left-1/2 transform -translate-x-1/2 bg-slate-800 text-white px-5 py-3 rounded-full shadow-lg text-sm font-bold transition-opacity duration-300 opacity-0 pointer-events-none z-[100] flex items-center gap-2">
+        <i data-lucide="check-circle-2" class="w-5 h-5 theme-text"></i> <span id="toast-msg">คัดลอกแล้ว!</span>
+    </div>
+
+    <style>
+        @keyframes slideUp {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+    </style>
+
+    <script>
+        // --- 1. ระบบจัดการ Local Storage ---
+        // เปลี่ยน Key ใหม่เป็น v2 เพื่อบังคับให้โหลดลิสต์ชุดใหม่ (ทิ้งข้อมูลที่เคยเซฟไว้ใน v1)
+        const STORAGE_KEY = 'lineShoppingAppData_v2';
+
+        // ชุดสีสำหรับร้านค้า
+        const colorPalette = {
+            green: { base: '#10b981', light: '#ecfdf5', hover: '#059669' },
+            blue: { base: '#0ea5e9', light: '#f0f9ff', hover: '#0284c7' },
+            red: { base: '#ef4444', light: '#fef2f2', hover: '#dc2626' },
+            purple: { base: '#8b5cf6', light: '#f5f3ff', hover: '#7c3aed' },
+            orange: { base: '#f97316', light: '#fff7ed', hover: '#ea580c' },
+            pink: { base: '#ec4899', light: '#fdf2f8', hover: '#db2777' }
+        };
+
+        // ข้อมูลตั้งต้นที่อัปเดตใหม่ทั้งหมด
+        let defaultUnits = ['ถุง', 'ปี๊บ', 'กก.', 'แกลลอน', 'กระป๋อง', 'มัด', 'ก้อน', 'ลูก', 'หวี', 'กล่อง', 'แพ็ค', 'อัน', 'ลัง', 'ขีด', 'ตะกร้า', 'หัว', 'ตัว', 'หลอด'];
+        
+        let defaultCategories = [ 
+            { id: 'cat-veg', name: 'ร้านผัก', colorKey: 'green' }, 
+            { id: 'cat-sea', name: 'ของทะเล', colorKey: 'blue' }, 
+            { id: 'cat-macro', name: 'Macro', colorKey: 'red' } 
+        ];
+        
+        let defaultItems = [
+            // ร้านผัก
+            { id: 201, name: 'ถั่วฝักยาว', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 202, name: 'ขึ้นฉ่าย', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 203, name: 'มะเขือเทศราชินี', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 204, name: 'ต้นหอม', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 205, name: 'แตงร้าน', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 206, name: 'แครอท', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 207, name: 'พริกแดง', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 208, name: 'พริกเขียว', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 209, name: 'เห็ดชิเมจิ', qty: 0, unit: 'ถุง', categoryId: 'cat-veg' },
+            { id: 210, name: 'ตะไคร้', qty: 0, unit: 'มัด', categoryId: 'cat-veg' },
+            { id: 211, name: 'ผักกาดขาว', qty: 0, unit: 'หัว', categoryId: 'cat-veg' },
+            { id: 212, name: 'ดอกกะหล่ำ', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 213, name: 'ผักชีไทย', qty: 0, unit: 'ขีด', categoryId: 'cat-veg' },
+            { id: 214, name: 'ผักชีฝรั่ง', qty: 0, unit: 'ขีด', categoryId: 'cat-veg' },
+            { id: 215, name: 'ถั่วลันเตา', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 216, name: 'มะเขือเปราะ', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 217, name: 'ข่า', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 218, name: 'สลัดจีน', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 219, name: 'ขนมจีน', qty: 0, unit: 'ตะกร้า', categoryId: 'cat-veg' },
+            { id: 220, name: 'ปูดำส้มตำ', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 221, name: 'มะเขือเทศท้อ', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 222, name: 'มะเขือพวง', qty: 0, unit: 'ขีด', categoryId: 'cat-veg' },
+            { id: 223, name: 'ฟักทองแก่', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 224, name: 'หอมแขก', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 225, name: 'หอมใหญ่', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 226, name: 'แขนงกะหล่ำ', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 227, name: 'ใบกะเพรา', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 228, name: 'พริก 3 สี', qty: 0, unit: 'ลูก', categoryId: 'cat-veg' },
+            { id: 229, name: 'เห็ดหูหนู', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 230, name: 'หัวปลี', qty: 0, unit: 'หัว', categoryId: 'cat-veg' },
+            { id: 231, name: 'ผักแพรว', qty: 0, unit: 'ขีด', categoryId: 'cat-veg' },
+            { id: 232, name: 'มะละกอ', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 233, name: 'กระเทียมจีนหัว', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+            { id: 234, name: 'พริกแห้ง', qty: 0, unit: 'กก.', categoryId: 'cat-veg' },
+
+            // ของทะเล
+            { id: 301, name: 'ถั่วฝักยาว', qty: 0, unit: 'กก.', categoryId: 'cat-sea' },
+            { id: 302, name: 'ต้นหอม', qty: 0, unit: 'กก.', categoryId: 'cat-sea' },
+            { id: 303, name: 'ตั้งโอ๋', qty: 0, unit: 'กก.', categoryId: 'cat-sea' },
+            { id: 304, name: 'กะหล่ำปลี', qty: 0, unit: 'หัว', categoryId: 'cat-sea' },
+            { id: 305, name: 'พริก 3 สี', qty: 0, unit: 'ลูก', categoryId: 'cat-sea' },
+            { id: 306, name: 'พริกแดง', qty: 0, unit: 'กก.', categoryId: 'cat-sea' },
+            { id: 307, name: 'พริกเขียว', qty: 0, unit: 'กก.', categoryId: 'cat-sea' },
+            { id: 308, name: 'ผักชีฝรั่ง', qty: 0, unit: 'กก.', categoryId: 'cat-sea' },
+            { id: 309, name: 'ผักชีไทย', qty: 0, unit: 'ขีด', categoryId: 'cat-sea' },
+            { id: 310, name: 'ฟักทองอ่อน', qty: 0, unit: 'กก.', categoryId: 'cat-sea' },
+            { id: 311, name: 'ดอกกะหล่ำ', qty: 0, unit: 'หัว', categoryId: 'cat-sea' },
+            { id: 312, name: 'ใบแมงลัก', qty: 0, unit: 'ขีด', categoryId: 'cat-sea' },
+            { id: 313, name: 'เห็ดหูหนูขาว', qty: 0, unit: 'ถุง', categoryId: 'cat-sea' },
+            { id: 314, name: 'หอยแครง (ใหญ่สด)', qty: 0, unit: 'กก.', categoryId: 'cat-sea' },
+            { id: 315, name: 'หอยแมลงภู่ (กลางสด)', qty: 0, unit: 'กก.', categoryId: 'cat-sea' },
+            { id: 316, name: 'ปูส้มตำ', qty: 0, unit: 'กก.', categoryId: 'cat-sea' },
+            { id: 317, name: 'ฉลามทำ', qty: 0, unit: 'ตัว', categoryId: 'cat-sea' },
+            { id: 318, name: 'โครงไก่บด', qty: 0, unit: 'ถุง', categoryId: 'cat-sea' },
+            { id: 319, name: 'เต้าหู้ไข่', qty: 0, unit: 'หลอด', categoryId: 'cat-sea' },
+
+            // Macro
+            { id: 101, name: 'ผงโกโก้', qty: 0, unit: 'ถุง', categoryId: 'cat-macro' },
+            { id: 102, name: 'น้ำตาลปี๊บ', qty: 0, unit: 'ปี๊บ', categoryId: 'cat-macro' },
+            { id: 103, name: 'น้ำตาลทรายแดง (สีรำ)', qty: 0, unit: 'กก.', categoryId: 'cat-macro' },
+            { id: 104, name: 'น้ำมันพืช (ปี๊บ)', qty: 0, unit: 'ปี๊บ', categoryId: 'cat-macro' },
+            { id: 105, name: 'น้ำมันหอย', qty: 0, unit: 'แกลลอน', categoryId: 'cat-macro' },
+            { id: 106, name: 'ผงชูรส', qty: 0, unit: 'กก.', categoryId: 'cat-macro' },
+            { id: 107, name: 'ผงปรุงรส (รสดี)', qty: 0, unit: 'กก.', categoryId: 'cat-macro' },
+            { id: 108, name: 'วุ้นเส้น', qty: 0, unit: 'ถุง', categoryId: 'cat-macro' },
+            { id: 109, name: 'เม็ดมะม่วงหิมพานต์', qty: 0, unit: 'ถุง', categoryId: 'cat-macro' },
+            { id: 110, name: 'ถั่วลิสง', qty: 0, unit: 'กก.', categoryId: 'cat-macro' },
+            { id: 111, name: 'ไมก้า (Mica)', qty: 0, unit: 'กระป๋อง', categoryId: 'cat-macro' },
+            { id: 112, name: 'อกไก่', qty: 0, unit: 'กก.', categoryId: 'cat-macro' },
+            { id: 113, name: 'ปีกไก่', qty: 0, unit: 'กก.', categoryId: 'cat-macro' },
+            { id: 114, name: 'ไก่บด', qty: 0, unit: 'ถุง', categoryId: 'cat-macro' },
+            { id: 115, name: 'หมูบด', qty: 0, unit: 'ถุง', categoryId: 'cat-macro' },
+            { id: 116, name: 'ไข่เป็ด', qty: 0, unit: 'มัด', categoryId: 'cat-macro' },
+            { id: 117, name: 'ไข่ไก่', qty: 0, unit: 'มัด', categoryId: 'cat-macro' },
+            { id: 118, name: 'ชีส', qty: 0, unit: 'ก้อน', categoryId: 'cat-macro' },
+            { id: 119, name: 'แตงโม', qty: 0, unit: 'ลูก', categoryId: 'cat-macro' },
+            { id: 120, name: 'กล้วยหอม', qty: 0, unit: 'หวี', categoryId: 'cat-macro' },
+            { id: 121, name: 'กล้วยไข่งา', qty: 0, unit: 'หวี', categoryId: 'cat-macro' },
+            { id: 122, name: 'แอปเปิ้ล', qty: 0, unit: 'ลูก', categoryId: 'cat-macro' },
+            { id: 123, name: 'สับปะรดใต้ (ใหญ่)', qty: 0, unit: 'ลูก', categoryId: 'cat-macro' },
+            { id: 124, name: 'มะพร้าว', qty: 0, unit: 'ลูก', categoryId: 'cat-macro' },
+            { id: 125, name: 'น้ำยาล้างห้องน้ำ', qty: 0, unit: 'แกลลอน', categoryId: 'cat-macro' },
+            { id: 126, name: 'น้ำยาฆ่าเชื้อโรค', qty: 0, unit: 'แกลลอน', categoryId: 'cat-macro' },
+            { id: 127, name: 'สบู่ (เล็ก)', qty: 0, unit: 'กล่อง', categoryId: 'cat-macro' },
+            { id: 128, name: 'แชมพู', qty: 0, unit: 'แพ็ค', categoryId: 'cat-macro' },
+            { id: 129, name: 'ไม้ถูพื้น', qty: 0, unit: 'อัน', categoryId: 'cat-macro' },
+            { id: 130, name: 'ฟิงเกอร์ สีแดง', qty: 0, unit: 'ลัง', categoryId: 'cat-macro' },
+            { id: 131, name: 'ฟิงเกอร์ สีเหลือง', qty: 0, unit: 'แพ็ค', categoryId: 'cat-macro' },
+            { id: 132, name: 'เฟรนช์ฟรายส์', qty: 0, unit: 'ลัง', categoryId: 'cat-macro' },
+            { id: 133, name: 'ไข่งา (ขนม)', qty: 0, unit: 'กก.', categoryId: 'cat-macro' },
+            { id: 134, name: 'ถุงหูหิ้วแบบบาง (8x16)', qty: 0, unit: 'แพ็ค', categoryId: 'cat-macro' },
+            { id: 135, name: 'ถุงหูหิ้วแบบบาง (9x18)', qty: 0, unit: 'แพ็ค', categoryId: 'cat-macro' },
+            { id: 136, name: 'ถุงร้อน (7x11)', qty: 0, unit: 'แพ็ค', categoryId: 'cat-macro' }
+        ];
+
+        // ตัวแปรข้อมูลจริงที่แอพใช้
+        let units = [];
+        let categories = [];
+        let items = [];
+        let activeCategoryId = '';
+
+        // ฟังก์ชันดึงข้อมูลจาก Local Storage
+        function loadData() {
+            const savedData = localStorage.getItem(STORAGE_KEY);
+            if (savedData) {
+                try {
+                    const parsed = JSON.parse(savedData);
+                    units = parsed.units || defaultUnits;
+                    categories = parsed.categories || defaultCategories;
+                    items = parsed.items || defaultItems;
+                    activeCategoryId = parsed.activeCategoryId || categories[0].id;
+                } catch (e) {
+                    initDefaultData();
+                }
+            } else {
+                initDefaultData();
+            }
+            sortItems();
+        }
+
+        function initDefaultData() {
+            units = [...defaultUnits];
+            categories = [...defaultCategories];
+            items = [...defaultItems];
+            activeCategoryId = categories[0].id; // เริ่มที่ร้านผัก
+        }
+
+        // ฟังก์ชันเซฟข้อมูลลง Local Storage
+        function saveData() {
+            const dataToSave = {
+                units: units,
+                categories: categories,
+                items: items,
+                activeCategoryId: activeCategoryId
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToSave));
+        }
+
+        let currentAddMode = 'single';
+        let currentPreviewText = '';
+        let itemToDeleteId = null;
+
+        function sortItems() { items.sort((a, b) => a.name.localeCompare(b.name, 'th')); }
+
+        // --- Theme Application ---
+        function applyTheme() {
+            const cat = categories.find(c => c.id === activeCategoryId);
+            const colors = colorPalette[cat.colorKey] || colorPalette.green;
+            
+            document.documentElement.style.setProperty('--theme-base', colors.base);
+            document.documentElement.style.setProperty('--theme-light', colors.light);
+            document.documentElement.style.setProperty('--theme-hover', colors.hover);
+            
+            document.getElementById('btn-store-name').textContent = cat.name;
+        }
+
+        // --- Render UI ---
+        function renderAll() {
+            applyTheme();
+            renderTabs();
+            renderItems();
+            populateUnitDropdown();
+            lucide.createIcons();
+            saveData(); // บันทึกข้อมูลอัตโนมัติเมื่อมีการเปลี่ยนแปลง
+        }
+
+        function renderTabs() {
+            const container = document.getElementById('tabs-container');
+            container.innerHTML = '';
+
+            categories.forEach(cat => {
+                const isActive = cat.id === activeCategoryId;
+                const hasOrders = items.some(i => i.categoryId === cat.id && i.qty > 0);
+                
+                const btn = document.createElement('button');
+                btn.className = `store-tab px-6 py-3 flex-shrink-0 ${isActive ? 'active' : 'inactive'} mx-0.5`;
+                
+                btn.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        ${cat.name}
+                        ${hasOrders ? `<span class="flex h-2.5 w-2.5 relative"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500"></span></span>` : ''}
+                    </div>
+                `;
+                btn.onclick = () => {
+                    activeCategoryId = cat.id;
+                    renderAll();
+                    btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function renderItems() {
+            const container = document.getElementById('item-list-container');
+            container.innerHTML = '';
+
+            const currentStoreItems = items.filter(i => i.categoryId === activeCategoryId);
+
+            if (currentStoreItems.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-20">
+                        <i data-lucide="folder-open" class="w-16 h-16 text-slate-300 mx-auto mb-2"></i>
+                        <p class="text-slate-500 font-bold text-lg">แฟ้มร้านนี้ยังว่างเปล่า</p>
+                        <p class="text-slate-400 text-sm">กดปุ่ม + ด้านขวาล่างเพื่อจดของ</p>
+                    </div>
+                `;
+                return;
+            }
+
+            currentStoreItems.forEach(item => {
+                const isSelected = item.qty > 0;
+                
+                let unitOptionsHtml = units.map(u => `<option value="${u}" ${item.unit === u ? 'selected' : ''}>${u}</option>`).join('');
+                if (!units.includes(item.unit)) unitOptionsHtml += `<option value="${item.unit}" selected>${item.unit}</option>`;
+
+                const card = document.createElement('div');
+                card.className = `item-row bg-white rounded-xl p-3 border border-slate-200 shadow-sm flex flex-col gap-3 ${isSelected ? 'selected' : 'unselected'}`;
+                
+                card.innerHTML = `
+                    <div class="flex justify-between items-center px-1">
+                        <span class="font-bold text-[17px] ${isSelected ? 'text-slate-900' : 'text-slate-600'}">${item.name}</span>
+                        <button onclick="confirmDeleteItem(${item.id})" class="text-slate-300 hover:text-red-500 bg-slate-50 hover:bg-red-50 rounded-lg p-1.5 transition-colors">
+                            <i data-lucide="x" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                    
+                    <div class="flex items-center justify-between bg-slate-50 rounded-lg p-1 border border-slate-100">
+                        <div class="flex items-center">
+                            <button onclick="updateQty(${item.id}, -0.5)" class="w-10 h-10 flex justify-center items-center bg-white border border-slate-200 rounded-lg text-red-500 active:bg-slate-100 touch-manipulation">
+                                <i data-lucide="minus" class="w-5 h-5"></i>
+                            </button>
+                            <div class="w-14 text-center font-black text-xl text-slate-800 select-none">
+                                ${item.qty}
+                            </div>
+                            <button onclick="updateQty(${item.id}, 0.5)" class="w-10 h-10 flex justify-center items-center theme-bg text-white rounded-lg theme-active touch-manipulation shadow-sm">
+                                <i data-lucide="plus" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+                        
+                        <select onchange="updateUnit(${item.id}, this.value)" class="bg-white border border-slate-200 text-slate-700 font-bold text-sm rounded-lg focus:outline-none focus:border-slate-400 px-2 py-2.5 w-[85px] text-center shadow-sm">
+                            ${unitOptionsHtml}
+                        </select>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // --- Data Manipulation ---
+        function updateQty(id, change) {
+            const idx = items.findIndex(i => i.id === id);
+            if (idx > -1) {
+                let newQty = items[idx].qty + change;
+                if (newQty < 0) newQty = 0;
+                items[idx].qty = newQty;
+                renderAll();
+            }
+        }
+        function updateUnit(id, newUnit) {
+            const idx = items.findIndex(i => i.id === id);
+            if (idx > -1) {
+                items[idx].unit = newUnit;
+                renderAll();
+            }
+        }
+        
+        function confirmDeleteItem(id) {
+            itemToDeleteId = id;
+            const item = items.find(i => i.id === id);
+            if (item) {
+                document.getElementById('delete-item-name-preview').textContent = `"${item.name}"`;
+                document.getElementById('delete-confirm-modal').classList.remove('hidden');
+            }
+        }
+        function closeDeleteConfirm() {
+            document.getElementById('delete-confirm-modal').classList.add('hidden');
+            itemToDeleteId = null;
+        }
+        function executeDelete() {
+            if (itemToDeleteId !== null) {
+                items = items.filter(i => i.id !== itemToDeleteId);
+                itemToDeleteId = null;
+                renderAll();
+                showToast('ลบรายการแล้ว');
+            }
+            closeDeleteConfirm();
+        }
+
+        function confirmReset() { document.getElementById('reset-confirm-modal').classList.remove('hidden'); }
+        function closeConfirmReset() { document.getElementById('reset-confirm-modal').classList.add('hidden'); }
+        function executeReset() {
+            items.forEach(item => item.qty = 0);
+            renderAll(); closeConfirmReset(); showToast('ล้างยอดเป็น 0 แล้ว');
+        }
+
+        // --- Add Modal ---
+        function openAddModal() {
+            const storeName = categories.find(c => c.id === activeCategoryId).name;
+            document.getElementById('add-to-store-badge').textContent = storeName;
+            document.getElementById('add-modal').classList.remove('hidden');
+            document.getElementById('new-item-name').value = '';
+            document.getElementById('bulk-input').value = '';
+        }
+        function closeAddModal() { document.getElementById('add-modal').classList.add('hidden'); }
+
+        function switchAddTab(mode) {
+            currentAddMode = mode;
+            const btnSingle = document.getElementById('tab-btn-single');
+            const btnBulk = document.getElementById('tab-btn-bulk');
+            const modeSingle = document.getElementById('add-mode-single');
+            const modeBulk = document.getElementById('add-mode-bulk');
+
+            if (mode === 'single') {
+                btnSingle.className = "flex-1 py-3 text-center border-b-[3px] theme-border theme-text font-bold bg-white transition-colors";
+                btnBulk.className = "flex-1 py-3 text-center border-b-[3px] border-transparent text-slate-500 font-semibold bg-slate-50 transition-colors";
+                modeSingle.classList.remove('hidden'); modeBulk.classList.add('hidden');
+            } else {
+                btnBulk.className = "flex-1 py-3 text-center border-b-[3px] theme-border theme-text font-bold bg-white transition-colors";
+                btnSingle.className = "flex-1 py-3 text-center border-b-[3px] border-transparent text-slate-500 font-semibold bg-slate-50 transition-colors";
+                modeBulk.classList.remove('hidden'); modeSingle.classList.add('hidden');
+            }
+        }
+
+        function populateUnitDropdown() {
+            const addUnitSelect = document.getElementById('new-item-unit');
+            if(!addUnitSelect) return;
+            addUnitSelect.innerHTML = '';
+            units.forEach(u => {
+                const opt = document.createElement('option');
+                opt.value = u; opt.textContent = u; addUnitSelect.appendChild(opt);
+            });
+        }
+
+        function promptNewUnit() {
+            const newUnit = prompt("พิมพ์ลักษณะนามที่ต้องการ (เช่น กล่อง, แพ็ค)");
+            if (newUnit && newUnit.trim() !== '') {
+                if(!units.includes(newUnit.trim())) {
+                    units.push(newUnit.trim()); 
+                    renderAll(); 
+                    document.getElementById('new-item-unit').value = newUnit.trim(); 
+                    showToast('เพิ่มคำเรียกแล้ว');
+                } else { 
+                    document.getElementById('new-item-unit').value = newUnit.trim(); 
+                }
+            }
+        }
+
+        function processAddItems() {
+            if (currentAddMode === 'single') {
+                const name = document.getElementById('new-item-name').value.trim();
+                if (!name) { alert('พิมพ์ชื่อของด้วยครับ'); return; }
+                const unit = document.getElementById('new-item-unit').value;
+                items.push({ id: Date.now(), name: name, qty: 0, unit: unit, categoryId: activeCategoryId });
+                showToast('เพิ่มรายการเข้าร้านแล้ว');
+            } else {
+                const text = document.getElementById('bulk-input').value.trim();
+                if (!text) { alert('พิมพ์รายการของก่อนครับ'); return; }
+                const lines = text.split('\n'); let addedCount = 0;
+                lines.forEach((line, index) => {
+                    const parts = line.split(',').map(p => p.trim());
+                    if (parts.length > 0 && parts[0] !== '') {
+                        const name = parts[0];
+                        const unit = parts.length > 1 && parts[1] !== '' ? parts[1] : 'ล.';
+                        if (!units.includes(unit)) units.push(unit);
+                        items.push({ id: Date.now() + index, name: name, qty: 0, unit: unit, categoryId: activeCategoryId });
+                        addedCount++;
+                    }
+                });
+                if (addedCount > 0) showToast(`เพิ่มรวดเดียว ${addedCount} รายการ สำเร็จ`);
+                else { alert('รูปแบบผิด ลองพิมพ์: ผักขม,โล'); return; }
+            }
+            sortItems(); closeAddModal(); renderAll();
+        }
+
+        // --- Store Management ---
+        function renderColorPickerForStore() {
+            const container = document.getElementById('color-picker');
+            container.innerHTML = '';
+            const selectedKey = document.getElementById('new-store-color').value;
+
+            Object.keys(colorPalette).forEach(key => {
+                const color = colorPalette[key];
+                const btn = document.createElement('button');
+                btn.className = `w-8 h-8 rounded-full flex items-center justify-center transition-transform ${key === selectedKey ? 'scale-125 ring-2 ring-offset-2 ring-slate-400' : 'hover:scale-110'}`;
+                btn.style.backgroundColor = color.base;
+                if(key === selectedKey) btn.innerHTML = '<i data-lucide="check" class="text-white w-4 h-4"></i>';
+                
+                btn.onclick = () => {
+                    document.getElementById('new-store-color').value = key;
+                    renderColorPickerForStore();
+                };
+                container.appendChild(btn);
+            });
+            lucide.createIcons();
+        }
+
+        function openManageStoresModal() {
+            renderStoreManageList(); 
+            document.getElementById('new-store-color').value = 'purple';
+            renderColorPickerForStore();
+            document.getElementById('manage-stores-modal').classList.remove('hidden');
+        }
+        
+        function closeManageStoresModal() { document.getElementById('manage-stores-modal').classList.add('hidden'); }
+        
+        function renderStoreManageList() {
+            const list = document.getElementById('store-manage-list'); list.innerHTML = '';
+            categories.forEach(cat => {
+                const cColor = colorPalette[cat.colorKey] || colorPalette.green;
+                const li = document.createElement('li');
+                li.className = 'flex justify-between items-center p-2 bg-white rounded border border-slate-100 mb-1';
+                li.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <div class="w-3 h-3 rounded-full" style="background-color: ${cColor.base}"></div>
+                        <span class="font-bold text-slate-700">${cat.name}</span>
+                    </div>
+                    ${categories.length > 1 ? `<button onclick="deleteStore('${cat.id}')" class="text-slate-300 hover:text-red-500 p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+                `;
+                list.appendChild(li);
+            });
+            lucide.createIcons();
+        }
+
+        function addNewStore() {
+            const name = document.getElementById('new-store-name').value.trim();
+            const colorKey = document.getElementById('new-store-color').value;
+            if (!name) { alert('ตั้งชื่อร้านก่อนครับ'); return; }
+            
+            const newStoreId = 'cat-' + Date.now();
+            categories.push({ id: newStoreId, name: name, colorKey: colorKey }); 
+            activeCategoryId = newStoreId;
+            
+            document.getElementById('new-store-name').value = '';
+            closeManageStoresModal();
+            renderAll(); 
+            showToast('สร้างร้านค้าใหม่แล้ว');
+        }
+
+        function deleteStore(id) {
+            if(categories.length <= 1) { alert('ต้องมีร้านเหลืออย่างน้อย 1 ร้านครับ'); return; }
+            if(confirm('ลบร้านนี้ และของทั้งหมดในร้านนี้ใช่ไหม?')) {
+                categories = categories.filter(c => c.id !== id);
+                items = items.filter(i => i.categoryId !== id);
+                if(activeCategoryId === id) activeCategoryId = categories[0].id;
+                renderStoreManageList(); renderAll();
+            }
+        }
+
+        // --- Output & Copy ---
+        function generateTextForStore(catId) {
+            const catName = categories.find(c => c.id === catId).name;
+            const storeItems = items.filter(i => i.categoryId === catId && i.qty > 0);
+            if (storeItems.length === 0) return null;
+            let text = `📦 **สั่งร้าน: ${catName}**\n`;
+            storeItems.forEach(i => { text += `- ${i.name} ${i.qty} ${i.unit}\n`; });
+            return text;
+        }
+
+        function openPreviewModal(title, text) {
+            document.getElementById('preview-title').innerHTML = `<i data-lucide="file-text" class="text-slate-500 w-5 h-5"></i> ${title}`;
+            const contentText = document.getElementById('preview-content-text');
+            const copyBtn = document.getElementById('preview-copy-btn');
+            
+            if (text && text.trim() !== '') {
+                contentText.textContent = text; copyBtn.classList.remove('opacity-50', 'pointer-events-none'); currentPreviewText = text;
+            } else {
+                contentText.textContent = 'ยังไม่มีรายการสั่งของ (ยอดเป็น 0)'; copyBtn.classList.add('opacity-50', 'pointer-events-none'); currentPreviewText = '';
+            }
+            document.getElementById('preview-modal').classList.remove('hidden');
+        }
+        function closePreviewModal() { document.getElementById('preview-modal').classList.add('hidden'); }
+
+        function previewCurrentStore() {
+            const storeName = categories.find(c => c.id === activeCategoryId).name;
+            const text = generateTextForStore(activeCategoryId);
+            const dateStr = new Date().toLocaleDateString('th-TH');
+            openPreviewModal(`สรุปยอดร้าน: ${storeName}`, text ? `📝 วันที่ ${dateStr}\n\n` + text : null);
+        }
+
+        function previewAllStores() {
+            let fullText = `📝 สรุปยอดรวม (${new Date().toLocaleDateString('th-TH')})\n\n`;
+            let hasAny = false;
+            categories.forEach(cat => {
+                const text = generateTextForStore(cat.id);
+                if (text) { fullText += text + `\n`; hasAny = true; }
+            });
+            openPreviewModal('สรุปยอดรวมทุกร้าน', hasAny ? fullText.trim() : null);
+        }
+
+        function copyFromPreview() {
+            if (currentPreviewText) { executeCopy(currentPreviewText); closePreviewModal(); }
+        }
+
+        function copyCurrentStore() {
+            const text = generateTextForStore(activeCategoryId);
+            if (!text) { alert(`ร้านนี้ยังไม่มียอดสั่งของครับ`); return; }
+            executeCopy(`📝 วันที่ ${new Date().toLocaleDateString('th-TH')}\n\n` + text);
+        }
+
+        function copyAllStores() {
+            let fullText = `📝 สรุปรวมทั้งหมด (${new Date().toLocaleDateString('th-TH')})\n\n`;
+            let hasAny = false;
+            categories.forEach(cat => {
+                const text = generateTextForStore(cat.id);
+                if (text) { fullText += text + `\n`; hasAny = true; }
+            });
+            if (!hasAny) { alert("ยังไม่มีรายการสั่งซื้อในระบบเลยครับ"); return; }
+            executeCopy(fullText.trim());
+        }
+
+        function executeCopy(text) {
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            textArea.style.position = "fixed"; document.body.appendChild(textArea);
+            textArea.focus(); textArea.select();
+            try { document.execCommand('copy'); showToast("ก๊อปปี้สำเร็จ ไปวางใน LINE ได้เลย!"); } 
+            catch (err) { alert('ก๊อปปี้อัตโนมัติไม่สำเร็จ ให้กดปุ่ม "ดูสรุป" แล้วคัดลอกเองนะครับ'); }
+            document.body.removeChild(textArea);
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-msg').textContent = message;
+            toast.classList.remove('opacity-0');
+            setTimeout(() => toast.classList.add('opacity-0'), 3000);
+        }
+
+        // --- เริ่มต้นระบบ ---
+        loadData();
+        renderAll();
+
+    </script>
+</body>
+</html>
+
+
